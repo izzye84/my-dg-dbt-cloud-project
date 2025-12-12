@@ -4,9 +4,11 @@ This component uses Dagster to schedule runs/materializations of your dbt Cloud
 assets, either on a cron schedule or based on upstream dependencies.
 """
 
-from typing import Optional, Type
+from collections.abc import Mapping
+from typing import Annotated, Any, Optional
 
 import dagster as dg
+from dagster.components.utils.translation import TranslationFn, TranslationFnResolver
 from dagster_dbt import (
     DagsterDbtTranslator,
     DbtCloudCredentials,
@@ -14,6 +16,26 @@ from dagster_dbt import (
     build_dbt_cloud_polling_sensor,
     dbt_cloud_assets,
 )
+
+
+class _DbtCloudComponentTranslator(DagsterDbtTranslator):
+    """Wrapper translator that applies a translation function to asset specs."""
+
+    def __init__(self, translation_fn: Optional[TranslationFn[Mapping[str, Any]]] = None):
+        self._translation_fn = translation_fn
+        super().__init__()
+
+    def get_asset_spec(self, manifest: Mapping[str, Any], unique_id: str, project) -> dg.AssetSpec:
+        """Get asset spec, applying translation function if provided."""
+        base_spec = super().get_asset_spec(manifest, unique_id, project)
+
+        if self._translation_fn is None:
+            return base_spec
+
+        # Extract dbt node properties from manifest
+        dbt_resource_props = manifest["nodes"].get(unique_id) or manifest["sources"].get(unique_id)
+
+        return self._translation_fn(base_spec, dbt_resource_props)
 
 
 class DbtCloudOrchestrationComponent(dg.Component, dg.Model, dg.Resolvable):
@@ -32,7 +54,10 @@ class DbtCloudOrchestrationComponent(dg.Component, dg.Model, dg.Resolvable):
     token: str = ""
     project_id: int
     environment_id: int
-    translation: Optional[Type[DagsterDbtTranslator]] = None
+    translation: Annotated[
+        Optional[TranslationFn[Mapping[str, Any]]],
+        TranslationFnResolver(template_vars_for_translation_fn=lambda data: {"node": data}),
+    ] = None
 
     def build_defs(self, context: dg.ComponentLoadContext) -> dg.Definitions:
         """Build real dbt Cloud orchestration definitions."""
@@ -50,10 +75,8 @@ class DbtCloudOrchestrationComponent(dg.Component, dg.Model, dg.Resolvable):
             environment_id=int(self.environment_id)
         )
 
-        # Instantiate the translator if a custom class is provided
-        translator = None
-        if self.translation is not None:
-            translator = self.translation()
+        # Create translator with translation function if provided
+        translator = _DbtCloudComponentTranslator(translation_fn=self.translation)
 
         # Create dbt Cloud assets that can be materialized
         @dbt_cloud_assets(

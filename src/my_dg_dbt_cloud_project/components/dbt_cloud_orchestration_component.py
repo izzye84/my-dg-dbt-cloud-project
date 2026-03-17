@@ -9,6 +9,7 @@ from typing import Annotated, Any, Optional
 
 import dagster as dg
 from dagster.components.utils.translation import TranslationFn, TranslationFnResolver
+from pydantic import field_validator
 from dagster_dbt import (
     DagsterDbtTranslator,
     DbtCloudCredentials,
@@ -53,11 +54,18 @@ class DbtCloudOrchestrationComponent(dg.Component, dg.Model, dg.Resolvable):
     access_url: str = "https://cloud.getdbt.com"
     token: str = ""
     project_id: int
-    environment_id: int
+    environment_id: Optional[int] = None
     translation: Annotated[
         Optional[TranslationFn[Mapping[str, Any]]],
         TranslationFnResolver(template_vars_for_translation_fn=lambda data: {"node": data}),
     ] = None
+
+    @field_validator("environment_id", mode="before")
+    @classmethod
+    def coerce_empty_string_to_none(cls, v):
+        if v == "" or v is None:
+            return None
+        return v
 
     def build_defs(self, context: dg.ComponentLoadContext) -> dg.Definitions:
         """Build real dbt Cloud orchestration definitions."""
@@ -72,7 +80,7 @@ class DbtCloudOrchestrationComponent(dg.Component, dg.Model, dg.Resolvable):
         workspace = DbtCloudWorkspace(
             credentials=credentials,
             project_id=int(self.project_id),
-            environment_id=int(self.environment_id)
+            environment_id=self.environment_id
         )
 
         # Create translator with translation function if provided

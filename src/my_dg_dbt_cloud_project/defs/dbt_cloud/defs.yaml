@@ -1,17 +1,18 @@
 type: my_dg_dbt_cloud_project.components.dbt_cloud_orchestration_component.DbtCloudOrchestrationComponent
 
 attributes:
-  account_id: "{{ env.DBT_CLOUD_ACCOUNT_ID }}"
-  access_url: "{{ env.DBT_CLOUD_ACCESS_URL }}"
-  token: "{{ env.DBT_CLOUD_TOKEN }}"
-  project_id: "{{ env.DBT_CLOUD_PROJECT_ID }}"
-  environment_id: >
-    {{
-      env('DBT_CLOUD_ENVIRONMENT_ID_STAGE','')
-      if env('DAGSTER_CLOUD_IS_BRANCH_DEPLOYMENT','') == '1'
-      else env('DBT_CLOUD_ENVIRONMENT_ID_PROD','')
-      if env('DAGSTER_CLOUD_DEPLOYMENT_NAME','') == 'prod'
-      else env('DBT_CLOUD_ENVIRONMENT_ID_DEV','')
-    }}
+  workspace:
+    account_id: "{{ env.DBT_CLOUD_ACCOUNT_ID }}"
+    access_url: "{{ env.DBT_CLOUD_ACCESS_URL }}"
+    token: "{{ env.DBT_CLOUD_TOKEN }}"
+    project_id: "{{ env.DBT_CLOUD_PROJECT_ID }}"
+    environment_id: >
+      {{
+        env('DBT_CLOUD_ENVIRONMENT_ID_STAGE','')
+        if env('DAGSTER_CLOUD_IS_BRANCH_DEPLOYMENT','') == '1'
+        else env('DBT_CLOUD_ENVIRONMENT_ID_PROD','')
+        if env('DAGSTER_CLOUD_DEPLOYMENT_NAME','') == 'prod'
+        else env('DBT_CLOUD_ENVIRONMENT_ID_DEV','')
+      }}
   translation:
     group_name: "{{ node.fqn[1] if node.fqn|length > 1 else 'default' }}"
